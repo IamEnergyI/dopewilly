@@ -104,11 +104,18 @@ impl Dopewilly2m {
         }
     }
 
-    /// Per-coin move scale from 0xdopewilly's `COINS` table.
+    /// Per-coin move scale. `BTC`/`ETH` are carried over verbatim from 0xdopewilly's
+    /// `COINS` table. The other coins are empirical relative 2-minute-volatility
+    /// estimates (Binance 1m klines), anchored to the ported `ETH` value, so a given
+    /// percentage move is normalized to the coin's typical 2-minute volatility.
     fn scale_for(asset: &AssetId) -> f64 {
         match asset {
             AssetId::Btc => 1.0,
             AssetId::Eth => 1.04,
+            AssetId::Sol => 1.05,
+            AssetId::Hype => 1.28,
+            AssetId::Mon => 2.35,
+            AssetId::Zec => 1.74,
             _ => 1.0,
         }
     }

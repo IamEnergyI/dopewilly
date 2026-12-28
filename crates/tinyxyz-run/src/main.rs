@@ -121,7 +121,7 @@ fn print_help() {
          \nFLAGS:\n\
          \x20 --config <tiny.toml>                 Load defaults from a TOML config (CLI flags override)\n\
          \x20 --preset <favorite-15m|underdog-2m|dopewilly-2m>  Strategy preset (default: favorite-15m)\n\
-         \x20 --assets <csv>                       Assets to trade (default: btc; e.g. btc,eth)\n\
+         \x20 --assets <csv>                       Assets to trade (default: btc; Tiny lists btc,eth,sol,hype,mon,zec)\n\
          \x20 --stake-usd <usd>                    Stake per entry (default: 2.00)\n\
          \x20 --min-price-cents <c>                Min entry ask (default: 58.0)\n\
          \x20 --max-price-cents <c>                Max entry ask (default: 70.0)\n\

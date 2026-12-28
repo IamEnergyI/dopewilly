@@ -9,6 +9,9 @@ use tinyxyz::units::{Kind, Outcome, Side, complement_price};
 pub enum AssetId {
     Btc,
     Eth,
+    Sol,
+    Hype,
+    Mon,
     Zec,
     Custom(String),
 }
@@ -18,6 +21,9 @@ impl AssetId {
         match s.trim().to_ascii_lowercase().as_str() {
             "btc" => Self::Btc,
             "eth" => Self::Eth,
+            "sol" => Self::Sol,
+            "hype" => Self::Hype,
+            "mon" => Self::Mon,
             "zec" => Self::Zec,
             other => Self::Custom(other.to_string()),
         }
@@ -27,6 +33,9 @@ impl AssetId {
         match self {
             Self::Btc => "btc",
             Self::Eth => "eth",
+            Self::Sol => "sol",
+            Self::Hype => "hype",
+            Self::Mon => "mon",
             Self::Zec => "zec",
             Self::Custom(s) => s.as_str(),
         }
@@ -36,6 +45,9 @@ impl AssetId {
         match self {
             Self::Btc => Some("0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43"),
             Self::Eth => Some("0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace"),
+            Self::Sol => Some("0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d"),
+            Self::Hype => Some("0x4279e31cc369bbcc2faf022b382b080e32a8e689ff20fbc530d2a603eb6cd98b"),
+            Self::Mon => Some("0x31491744e2dbf6df7fcf4ac0820d18a609b49076d45066d3568424e62f686cd1"),
             Self::Zec => Some("0xbe9b59d178f0d6a97ab4c343bff2aa69caa1eaae3e9048a65788c529b125bb24"),
             Self::Custom(_) => None,
         }
@@ -45,6 +57,9 @@ impl AssetId {
         match self {
             Self::Btc => Some("btcusdt".to_string()),
             Self::Eth => Some("ethusdt".to_string()),
+            Self::Sol => Some("solusdt".to_string()),
+            Self::Hype => Some("hypeusdt".to_string()),
+            Self::Mon => Some("monusdt".to_string()),
             Self::Zec => Some("zecusdt".to_string()),
             Self::Custom(s) if !s.is_empty() => Some(format!("{}usdt", s.to_ascii_lowercase())),
             Self::Custom(_) => None,

@@ -3,7 +3,9 @@
 # Or live:  tinyxyz-run live  --config tiny.toml
 
 preset = "dopewilly-2m"
-assets = ["btc"]
+# Tiny currently lists 2m crypto markets for: btc, eth, sol, hype, mon, zec.
+# Add/remove any of these. max_open + max_daily_loss_usd below still cap exposure.
+assets = ["btc", "eth", "sol", "hype"]
 
 stake_usd = "1.20"
 

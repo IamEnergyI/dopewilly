@@ -7,6 +7,7 @@ All notable changes to `tinyxyz-rs` will be documented in this file.
 ### Added
 - **`tinyxyz-run`:** Telegram `/run` and `/stop` commands (owner-only via `TELEGRAM_CHAT_ID`). With Telegram configured, the engine starts paused and waits for `/run`; `/stop` pauses it and `/status` reports live state (running/paused, W-L, PnL, open positions).
 - **`tinyxyz-engine`:** `EngineConfig::start_paused` to launch an engine in a standby (paused) state until an explicit `Resume` command.
+- **`tinyxyz-engine`:** First-class `AssetId::Sol`, `AssetId::Hype`, and `AssetId::Mon` variants with verified Pyth feed IDs and Binance symbols, plus per-coin `scale_for` volatility normalizers for the `dopewilly-2m` preset (Tiny's current 2m crypto lineup: `btc`, `eth`, `sol`, `hype`, `mon`, `zec`).
 
 ## [0.1.0] - 2026-12-27
 
