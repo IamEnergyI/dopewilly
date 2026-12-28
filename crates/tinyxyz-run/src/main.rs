@@ -566,6 +566,59 @@ async fn supabase_put_last_seen(url: &str, key: &str, now_ms: u64) {
         .await;
 }
 
+/// Polls Telegram for commands (`/status`, `/ping`) and replies, so you can actively
+/// check whether the bot is alive straight from the chat.
+async fn telegram_poll_commands(token: String, chat_id: String, label: String) {
+    let client = reqwest::Client::new();
+    let mut offset: i64 = 0;
+    loop {
+        let url = format!("https://api.telegram.org/bot{token}/getUpdates?timeout=25&offset={offset}");
+        let Ok(resp) = client
+            .get(&url)
+            .timeout(std::time::Duration::from_secs(30))
+            .send()
+            .await
+        else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        let Ok(json) = resp.json::<serde_json::Value>().await else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        let Some(updates) = json["result"].as_array() else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        for upd in updates {
+            if let Some(id) = upd["update_id"].as_i64() {
+                offset = offset.max(id + 1);
+            }
+            let Some(from_chat) = upd["message"]["chat"]["id"].as_i64() else {
+                continue;
+            };
+            if from_chat.to_string() != chat_id {
+                continue;
+            }
+            let Some(text) = upd["message"]["text"].as_str() else {
+                continue;
+            };
+            let t = text.trim().to_ascii_lowercase();
+            let reply = if t.starts_with("/status") || t.starts_with("/ping") {
+                Some(format!("✅ alive | {label}"))
+            } else if t.starts_with("/start") || t == "hi" || t == "hello" {
+                Some(format!("👋 {label} — send /status any time"))
+            } else {
+                None
+            };
+            if let Some(r) = reply {
+                telegram_send(token.clone(), chat_id.clone(), r).await;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -857,6 +910,11 @@ async fn main() {
                         .ok()
                         .and_then(|v| v.parse::<u64>().ok())
                         .unwrap_or(30);
+                    tokio::spawn(telegram_poll_commands(
+                        token.clone(),
+                        chat.clone(),
+                        label.clone(),
+                    ));
                     tokio::spawn(telegram_heartbeat(token.clone(), chat.clone(), label, minutes));
                     Some((token, chat))
                 }
