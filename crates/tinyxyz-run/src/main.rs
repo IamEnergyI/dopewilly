@@ -566,6 +566,52 @@ async fn supabase_put_last_seen(url: &str, key: &str, now_ms: u64) {
         .await;
 }
 
+/// Tails the execution journal and uploads every new record to Supabase's `trades`
+/// table, giving a persistent, queryable ledger for checking and offline backtesting.
+async fn supabase_ledger_upload(url: String, key: String, path: std::path::PathBuf) {
+    let client = reqwest::Client::new();
+    let mut offset: u64 = 0;
+    if let Ok(meta) = std::fs::metadata(&path) {
+        offset = meta.len(); // skip whatever already exists (starts fresh on Render)
+    }
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let len = content.len() as u64;
+        if len < offset {
+            offset = 0; // file truncated (restart) — re-upload from the start
+        }
+        if len <= offset {
+            continue;
+        }
+        let tail = &content[offset as usize..];
+        for line in tail.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let kind = v.get("kind").and_then(|k| k.as_str()).unwrap_or("").to_string();
+            let ts_ms = v.get("ts_ms").and_then(|t| t.as_u64()).unwrap_or(0);
+            let body = serde_json::json!({ "ts_ms": ts_ms, "kind": kind, "data": v });
+            let _ = client
+                .post(format!("{url}/rest/v1/trades"))
+                .header("apikey", &key)
+                .header("Authorization", format!("Bearer {key}"))
+                .header("Content-Type", "application/json")
+                .body(body.to_string())
+                .timeout(std::time::Duration::from_secs(10))
+                .send()
+                .await;
+        }
+        offset = len;
+    }
+}
+
 /// Polls Telegram for commands (`/status`, `/ping`) and replies, so you can actively
 /// check whether the bot is alive straight from the chat.
 async fn telegram_poll_commands(token: String, chat_id: String, label: String) {
@@ -951,16 +997,23 @@ async fn main() {
                 ),
                 None => println!("backfill: Supabase not configured; warming up fresh (learn first)"),
             }
-            // Persist last-seen every 5 min so the next restart knows the offline gap.
-            if let (Some(u), Some(k)) = (supabase_url, supabase_key) {
+            // Persist last-seen + upload the journal ledger to Supabase.
+            if let (Some(u), Some(k)) = (supabase_url.clone(), supabase_key.clone()) {
+                let u2 = u.clone();
+                let k2 = k.clone();
                 tokio::spawn(async move {
                     let mut iv = tokio::time::interval(std::time::Duration::from_secs(300));
                     iv.tick().await; // skip the immediate tick
                     loop {
                         iv.tick().await;
-                        supabase_put_last_seen(&u, &k, unix_now_ms()).await;
+                        supabase_put_last_seen(&u2, &k2, unix_now_ms()).await;
                     }
                 });
+                let journal = cli
+                    .journal_path
+                    .clone()
+                    .unwrap_or_else(|| std::path::PathBuf::from("logs/session.jsonl"));
+                tokio::spawn(supabase_ledger_upload(u, k, journal));
             }
             let venue: Box<dyn ExecutionVenue> = if cli.cmd == Command::Live {
                 match TinyLiveVenue::connect(

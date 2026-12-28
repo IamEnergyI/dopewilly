@@ -70,7 +70,7 @@ The bot "learns first" (warms up over 16 consecutive windows) before betting. To
 that after a *brief* restart (< 15 min offline), it stores a `last_seen` timestamp in
 Supabase and, on startup, backfills the last 15 settled strikes from Tiny's API.
 
-Create the table in the Supabase **SQL Editor**:
+Create the tables in the Supabase **SQL Editor**:
 
 ```sql
 create table if not exists bot_state (
@@ -78,9 +78,20 @@ create table if not exists bot_state (
   value text not null,
   updated_at timestamptz default now()
 );
+
+-- Persistent trade ledger: every signal/fill/settlement/stop is appended here.
+create table if not exists trades (
+  id bigint generated always as identity primary key,
+  ts_ms bigint not null,
+  kind text not null,        -- signal | event | risk_halt
+  data jsonb not null,       -- full record (for backtesting)
+  created_at timestamptz default now()
+);
+create index if not exists trades_ts_idx on trades (ts_ms desc);
+create index if not exists trades_kind_idx on trades (kind);
 ```
 
-Then set `SUPABASE_URL` and `SUPABASE_KEY` (service_role) in Render.
+The bot writes a `last_seen` timestamp and uploads every journal record to `trades`.
 
 - **Offline < 15 min** → backfills 15 strikes and resumes immediately.
 - **Offline ≥ 15 min** (or Supabase unset) → warms up fresh (learns first).
