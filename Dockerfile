@@ -1,6 +1,6 @@
 # Render deployment for tinyxyz-run (0xdopewilly 2m strategy)
 # Build stage
-FROM rust:1.101 AS builder
+FROM rust:1.100.1 AS builder
 WORKDIR /app
 COPY . .
 RUN cargo build --release -p tinyxyz-run
