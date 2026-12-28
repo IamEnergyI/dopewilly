@@ -1,0 +1,9 @@
+.env*
+!.env.example
+/target
+Cargo.lock
+*.log
+*.jsonl
+logs/
+.DS_Store
+TODO

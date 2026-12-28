@@ -1,0 +1,9 @@
+target/
+.git/
+.env
+.env.*
+!.env.example
+logs/
+*.jsonl
+.DS_Store
+TODO

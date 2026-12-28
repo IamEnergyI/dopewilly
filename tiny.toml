@@ -1,0 +1,15 @@
+# tinyxyz-run strategy config — 0xdopewilly 2-minute BTC snap-back (faithful port)
+# Run with: tinyxyz-run paper --config tiny.toml
+# Or live:  tinyxyz-run live  --config tiny.toml
+
+preset = "dopewilly-2m"
+assets = ["btc"]
+
+stake_usd = "1.20"
+
+max_daily_loss_usd = 4.00
+max_open = 2
+initial_cash = 20.00
+
+journal = "logs/session.jsonl"
+record = "logs/ticks.jsonl"
