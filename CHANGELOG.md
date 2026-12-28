@@ -2,6 +2,12 @@
 
 All notable changes to `tinyxyz-rs` will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **`tinyxyz-run`:** Telegram `/run` and `/stop` commands (owner-only via `TELEGRAM_CHAT_ID`). With Telegram configured, the engine starts paused and waits for `/run`; `/stop` pauses it and `/status` reports live state (running/paused, W-L, PnL, open positions).
+- **`tinyxyz-engine`:** `EngineConfig::start_paused` to launch an engine in a standby (paused) state until an explicit `Resume` command.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

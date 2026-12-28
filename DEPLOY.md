@@ -49,10 +49,19 @@ git push -u origin main
 
 ## Telegram status bot (optional)
 
-With `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` set, the bot DMs you:
-- 🚀 on startup
+With `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` set, the engine starts **paused** and waits
+for you to activate it. The bot DMs you:
+- ⏸ on startup (standby — send `/run` to start)
 - ✅ "alive" every `TELEGRAM_HEARTBEAT_MIN` minutes (default 30)
 - ⛔ on graceful stop / error
+
+### Telegram commands (owner-only — only `TELEGRAM_CHAT_ID` is honored)
+
+| Command | Action |
+|---|---|
+| `/run` | Resume trading (activate the bot) |
+| `/stop` | Pause trading (no new entries; existing positions keep their stop-losses) |
+| `/status` (or `/ping`) | Report state: running/paused, W-L, PnL, open positions |
 
 If the ✅ heartbeats stop arriving, the bot is dead. Create a bot with
 [@BotFather](https://t.me/BotFather), message it once, and get your chat id

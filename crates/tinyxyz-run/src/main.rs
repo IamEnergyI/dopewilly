@@ -13,7 +13,7 @@ use std::fs;
 use std::path::PathBuf;
 use tinyxyz::units::{cents_to_ppm, dollars_to_micro, micro_to_dollars, ppm_to_cents};
 use tinyxyz_engine::catalog::{parse_rfc3339_utc_ms, MarketFilter};
-use tinyxyz_engine::engine::{Engine, EngineConfig};
+use tinyxyz_engine::engine::{Engine, EngineConfig, EngineHandle};
 use tinyxyz_engine::env_config::EnvConfig;
 use tinyxyz_engine::feeds::{CompositeSpotFeed, MarketSignalFeed, probe_pyth_entitlement};
 use tinyxyz_engine::journal::summarize_jsonl_file;
@@ -612,9 +612,15 @@ async fn supabase_ledger_upload(url: String, key: String, path: std::path::PathB
     }
 }
 
-/// Polls Telegram for commands (`/status`, `/ping`) and replies, so you can actively
-/// check whether the bot is alive straight from the chat.
-async fn telegram_poll_commands(token: String, chat_id: String, label: String) {
+/// Polls Telegram for commands and replies, so you can actively control the bot from
+/// the chat. `/run` resumes trading, `/stop` pauses it, and `/status` reports the
+/// engine's current state. Only the configured `chat_id` (the owner) is honored.
+async fn telegram_poll_commands(
+    token: String,
+    chat_id: String,
+    label: String,
+    handle: EngineHandle,
+) {
     let client = reqwest::Client::new();
     let mut offset: i64 = 0;
     loop {
@@ -650,10 +656,27 @@ async fn telegram_poll_commands(token: String, chat_id: String, label: String) {
                 continue;
             };
             let t = text.trim().to_ascii_lowercase();
-            let reply = if t.starts_with("/status") || t.starts_with("/ping") {
-                Some(format!("✅ alive | {label}"))
+            let reply = if t.starts_with("/run") {
+                match handle.resume().await {
+                    Ok(()) => Some(format!("▶️ running | {label}")),
+                    Err(e) => Some(format!("⚠️ resume failed | {e}")),
+                }
+            } else if t.starts_with("/stop") {
+                match handle.pause().await {
+                    Ok(()) => Some(format!("⏸ paused | {label}")),
+                    Err(e) => Some(format!("⚠️ pause failed | {e}")),
+                }
+            } else if t.starts_with("/status") || t.starts_with("/ping") {
+                let st = handle.status();
+                let state = if st.paused { "⏸ paused" } else { "▶️ running" };
+                Some(format!(
+                    "{state} | {label} | {}W-{}L pnl=${:+.2} open={}",
+                    st.wins, st.losses, st.realized_pnl_usd, st.open_positions
+                ))
             } else if t.starts_with("/start") || t == "hi" || t == "hello" {
-                Some(format!("👋 {label} — send /status any time"))
+                Some(format!(
+                    "👋 {label} — /run to start, /stop to pause, /status for state"
+                ))
             } else {
                 None
             };
@@ -935,37 +958,25 @@ async fn main() {
                     .map(|m| format!("{m}ms"))
                     .unwrap_or_else(|| "off (IOC)".into()),
             );
-            // Telegram monitoring (optional): startup ping + periodic heartbeat.
+            // Telegram controller (optional): `/run` resumes trading, `/stop` pauses it.
+            // When configured, the engine starts paused and waits for `/run`.
             let tg = match (
                 std::env::var("TELEGRAM_BOT_TOKEN").ok(),
                 std::env::var("TELEGRAM_CHAT_ID").ok(),
             ) {
-                (Some(token), Some(chat)) => {
-                    let mode = if cli.cmd == Command::Live {
-                        "live"
-                    } else {
-                        "paper"
-                    };
-                    let label = format!("{mode} {} {}", strategy.name(), asset_list.join(","));
-                    tokio::spawn(telegram_send(
-                        token.clone(),
-                        chat.clone(),
-                        format!("🚀 started | {label}"),
-                    ));
-                    let minutes = std::env::var("TELEGRAM_HEARTBEAT_MIN")
-                        .ok()
-                        .and_then(|v| v.parse::<u64>().ok())
-                        .unwrap_or(30);
-                    tokio::spawn(telegram_poll_commands(
-                        token.clone(),
-                        chat.clone(),
-                        label.clone(),
-                    ));
-                    tokio::spawn(telegram_heartbeat(token.clone(), chat.clone(), label, minutes));
-                    Some((token, chat))
-                }
+                (Some(token), Some(chat)) => Some((token, chat)),
                 _ => None,
             };
+            let tg_label = format!(
+                "{} {} {}",
+                if cli.cmd == Command::Live {
+                    "live"
+                } else {
+                    "paper"
+                },
+                strategy.name(),
+                asset_list.join(",")
+            );
             // Backfill: after a brief restart (<15 min offline), restore the last 15
             // window opens so the strategy resumes immediately instead of re-warming.
             let supabase_url = std::env::var("SUPABASE_URL").ok();
@@ -1044,16 +1055,46 @@ async fn main() {
                 );
             }
 
+            let start_paused = tg.is_some();
             let cfg = EngineConfig {
                 filters: cli.build_filters(),
                 risk: cli.build_risk(),
                 duration_secs: cli.duration_secs,
                 journal_path: cli.journal_path,
                 record_ticks_path: cli.record_path,
+                start_paused,
                 ..Default::default()
             };
 
             let engine = Engine::new(cfg, client, feeds, strategy, venue);
+            let handle = engine.control_handle();
+
+            // Spawn the Telegram controller once the engine (and its handle) exist.
+            if let Some((token, chat)) = &tg {
+                let startup = if start_paused {
+                    format!("⏸ standby | {tg_label} — send /run to start")
+                } else {
+                    format!("🚀 started | {tg_label}")
+                };
+                tokio::spawn(telegram_send(token.clone(), chat.clone(), startup));
+                let minutes = std::env::var("TELEGRAM_HEARTBEAT_MIN")
+                    .ok()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(30);
+                tokio::spawn(telegram_poll_commands(
+                    token.clone(),
+                    chat.clone(),
+                    tg_label.clone(),
+                    handle,
+                ));
+                tokio::spawn(telegram_heartbeat(
+                    token.clone(),
+                    chat.clone(),
+                    tg_label,
+                    minutes,
+                ));
+            }
+
             match engine.run().await {
                 Ok(st) => {
                     println!(

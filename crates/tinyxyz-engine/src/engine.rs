@@ -36,6 +36,9 @@ pub struct EngineConfig {
     pub duration_secs: Option<u64>,
     pub journal_path: Option<PathBuf>,
     pub record_ticks_path: Option<PathBuf>,
+    /// Start in the paused state (no new entries until an explicit `Resume` command).
+    /// Used by controllers (e.g. Telegram `/run`) that want the engine to wait in standby.
+    pub start_paused: bool,
 }
 
 impl Default for EngineConfig {
@@ -50,6 +53,7 @@ impl Default for EngineConfig {
             duration_secs: None,
             journal_path: None,
             record_ticks_path: None,
+            start_paused: false,
         }
     }
 }
@@ -131,7 +135,7 @@ impl Engine {
     ) -> Self {
         let initial = EngineStatus {
             running: false,
-            paused: false,
+            paused: cfg.start_paused,
             mode: venue.mode_name().to_string(),
             strategy: strategy.name().to_string(),
             ..Default::default()
@@ -210,7 +214,7 @@ impl Engine {
         let mut wins: u32 = 0;
         let mut losses: u32 = 0;
         let mut stops: u32 = 0;
-        let mut paused = false;
+        let mut paused = self.cfg.start_paused;
 
         let init_refresh = registry
             .refresh(&self.client, &market_stream, self.client.now_ms())
